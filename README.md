@@ -6,19 +6,6 @@
 - **Enterprise opt-in:** dedicated DB via isolation_mode (see docs/01_ARCHITECTURE.md §2)
 - Prevents cross-tenant leaks at the Postgres layer — no missing WHERE tenant_id.
 
-### Leave Module — 14 Bugs Fixed
-See [MERGE_NOTES_HARDENED.md](MERGE_NOTES_HARDENED.md) and [docs/MERGE_NOTES.md](docs/MERGE_NOTES.md):
-- Approver resolution (NotImplementedError ? ApproverResolutionFailed 422)
-- Concurrency: FOR UPDATE + pg_advisory_xact_lock on balance
-- Attendance/Payroll/Notification ports wired (was silently no-op)
-- Half-day on holiday/weekend rejected, max consecutive days enforced
-
-### Payroll Engine — Pure & Replayable
-- Strategy per SalaryType (Monthly pro-rated, Hourly by hours, Contract fixed)
-- Immutable runs: payroll_run_items snapshotted, never mutated post-finalize
-- Celery chord: one task per employee ? fan-in summary
-
----
 
 ## API
 
