@@ -1,0 +1,13 @@
+fastapi==0.139.0
+uvicorn[standard]==0.37.0
+sqlalchemy==2.0.52
+psycopg[binary]==3.3.5
+psycopg2-binary==2.9.12
+alembic==1.19.2
+pydantic==2.13.4
+python-dotenv==1.1.0
+pytest==9.1.1
+pytest-asyncio==1.4.0
+greenlet==3.5.5
+celery==5.5.0
+redis==6.4.0
