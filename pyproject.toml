@@ -1,0 +1,101 @@
+[project]
+name = "attendly-hrms"
+version = "2.0.0"
+description = "Attendly — Unified HRMS SaaS Platform: Smart Attendance, Leave & Payroll"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "Proprietary"}
+authors = [{name = "Attendly Team"}]
+keywords = ["hrms", "saas", "payroll", "attendance", "fastapi"]
+dependencies = [
+    "fastapi==0.115.0",
+    "uvicorn[standard]==0.34.0",
+    "sqlalchemy==2.0.36",
+    "psycopg[binary]==3.2.3",
+    "alembic==1.14.1",
+    "pydantic==2.11.7",
+    "pydantic-settings==2.8.1",
+    "python-jose[cryptography]==3.4.0",
+    "passlib[bcrypt]==1.7.4",
+    "python-dotenv==1.0.1",
+    "celery==5.4.0",
+    "redis==5.2.1",
+    "structlog==24.4.0",
+    "httpx==0.28.1",
+    "tenacity==9.0.2",
+    "python-multipart==0.0.20",
+    # Optional — installed for payslip/reporting when needed:
+    # "weasyprint==62.0", "jinja2==3.1.0", "boto3==1.35.0", "openpyxl==3.1.0"
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==8.3.4",
+    "pytest-asyncio==0.25.3",
+    "pytest-cov==6.0.0",
+    "httpx==0.28.1",
+    "ruff==0.9.9",
+    "black==25.1.0",
+    "mypy==1.15.0",
+    "pre-commit==4.1.0",
+    "types-passlib==1.7.7",
+]
+test = [
+    "pytest==8.3.4",
+    "pytest-asyncio==0.25.3",
+    "pytest-cov==6.0.0",
+    "httpx==0.28.1",
+    "factory-boy==3.3.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.4",
+    "pytest-asyncio>=0.25.3",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.9",
+    "black>=25.1.0",
+    "mypy>=1.15.0",
+    "pre-commit>=4.1.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "-v"
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = ["alembic/versions/*.py", ".venv", "__pycache__"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "C4", "UP", "S", "N", "D"]
+ignore = ["S101", "D100", "D104", "D105", "D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+disallow_untyped_defs = false
+check_untyped_defs = true
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["*/alembic/*", "*/tests/*", "*/__pycache__/*"]

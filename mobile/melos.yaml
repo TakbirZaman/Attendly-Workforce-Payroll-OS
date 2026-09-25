@@ -1,0 +1,19 @@
+name: attendly_mobile
+repository: https://github.com/attendly/hrms-mobile
+
+packages:
+  - packages/**
+  - apps/**
+
+scripts:
+  analyze: melos exec -- flutter analyze
+  test: melos exec -- flutter test
+  format: melos exec -- dart format .
+  get: melos exec -- flutter pub get
+  build:employee:android: melos exec --scope=employee_app -- flutter build apk --release
+  build:hr:android: melos exec --scope=hr_app -- flutter build apk --release
+  version: melos version --all
+
+command:
+  bootstrap:
+    usePubspecOverrides: true

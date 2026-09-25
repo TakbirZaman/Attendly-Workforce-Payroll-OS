@@ -1,0 +1,12 @@
+name: hr_app
+description: Attendly HR — approvals, monitoring, reports.
+publish_to: none
+version: 0.1.0+1
+environment: {sdk: ">=3.2.0 <4.0.0", flutter: ">=3.16.0"}
+dependencies:
+  flutter: {sdk: flutter}
+  attendly_core: {path: ../../packages/core}
+  flutter_riverpod: any
+  go_router: any
+  fl_chart: any
+dev_dependencies: {flutter_lints: any, flutter_test: {sdk: flutter}}

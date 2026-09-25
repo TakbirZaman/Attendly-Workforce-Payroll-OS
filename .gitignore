@@ -1,0 +1,68 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+*.cover
+.hypothesis/
+
+# Logs
+logs/
+*.log
+
+# DB
+*.db
+*.sqlite3
+
+# Alembic
+alembic/__pycache__/
+
+# Node (if frontend added later)
+node_modules/
+.next/
+out/
+
+# Docker
+.docker/
+
+# OS
+*.pid
+*.seed
+*.pid.lock
+
+# legacy snapshots
+merged/
+mnt/
+engine_docs/
+storage/
+

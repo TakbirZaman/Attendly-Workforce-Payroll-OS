@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 18mm 14mm; }
+  body { font-family: "Helvetica Neue", Arial, sans-serif; color: #1a1a1a; font-size: 11px; }
+  .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0f766e; padding-bottom: 10px; }
+  .brand { font-size: 20px; font-weight: 800; color: #0f766e; letter-spacing: .5px; }
+  .muted { color: #6b7280; }
+  .title { text-align: center; font-size: 16px; font-weight: 700; margin: 16px 0 4px; }
+  .subtitle { text-align: center; color: #6b7280; margin-bottom: 14px; }
+  table.meta { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  table.meta td { padding: 4px 6px; }
+  table.meta td.label { font-weight: 600; color: #374151; width: 160px; background: #f3f4f6; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .6px; color: #0f766e; border-bottom: 1px solid #e5e7eb; padding-bottom: 4px; }
+  table.lines { width: 100%; border-collapse: collapse; margin: 8px 0 12px; }
+  table.lines th { text-align: left; background: #f9fafb; font-size: 10px; text-transform: uppercase; color: #6b7280; padding: 6px; }
+  table.lines td { padding: 6px; border-bottom: 1px solid #f3f4f6; }
+  table.lines td.amt { text-align: right; font-variant-numeric: tabular-nums; }
+  .total { font-weight: 700; background: #f0fdfa; }
+  .footer { margin-top: 18px; font-size: 9px; color: #9ca3af; text-align: center; border-top: 1px solid #e5e7eb; padding-top: 8px; }
+  .badge { display: inline-block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="brand">{{ tenant_name|default("Attendly") }}</div>
+      <div class="muted" style="font-size:10px;">Unified HRMS · {{ tenant_domain|default("attendly.app") }}</div>
+    </div>
+    <div style="text-align:right;">
+      <div class="badge">FINALIZED</div>
+      <div class="muted" style="font-size:9px; margin-top:4px;">Formula {{ formula_version|default("v1") }}</div>
+    </div>
+  </div>
+
+  <div class="title">Payslip</div>
+  <div class="subtitle">{{ period_start }} — {{ period_end }} · Generated {{ generated_at }}</div>
+
+  <table class="meta">
+    <tr><td class="label">Employee</td><td>{{ employee_name }} <span class="muted">({{ employee_id }})</span></td><td class="label">Pay Period</td><td>{{ period_start }} to {{ period_end }}</td></tr>
+    <tr><td class="label">Department</td><td>{{ department|default("—") }}</td><td class="label">Paid Days</td><td>{{ paid_days }} / {{ working_days }}</td></tr>
+    <tr><td class="label">Designation</td><td>{{ designation|default("—") }}</td><td class="label">Payslip ID</td><td style="font-family:monospace; font-size:10px;">{{ payslip_id }}</td></tr>
+  </table>
+
+  <h3>Earnings</h3>
+  <table class="lines">
+    <tr><th>Description</th><th style="text-align:right;">Amount ({{ currency|default("BDT") }})</th></tr>
+    <tr><td>Basic Salary</td><td class="amt">{{ basic_salary }}</td></tr>
+    {% for k, v in allowances.items() %}<tr><td>Allowance — {{ k }}</td><td class="amt">{{ v }}</td></tr>{% endfor %}
+    <tr><td>Overtime</td><td class="amt">{{ overtime_amount }}</td></tr>
+    <tr><td>Bonus (Ad-hoc)</td><td class="amt">{{ bonus_amount }}</td></tr>
+    <tr><td>Festival Bonus</td><td class="amt">{{ festival_bonus_amount }}</td></tr>
+    <tr class="total"><td>Gross Salary</td><td class="amt">{{ gross_salary }}</td></tr>
+  </table>
+
+  <h3>Deductions</h3>
+  <table class="lines">
+    <tr><th>Description</th><th style="text-align:right;">Amount</th></tr>
+    <tr><td>Income Tax</td><td class="amt">{{ tax_amount }}</td></tr>
+    <tr><td>Provident Fund (Employee)</td><td class="amt">{{ pf_employee_amount }}</td></tr>
+    <tr><td>Loan EMI</td><td class="amt">{{ loan_deduction }}</td></tr>
+    <tr><td>Late Deduction</td><td class="amt">{{ late_deduction }}</td></tr>
+    <tr><td>Leave Deduction (Unpaid)</td><td class="amt">{{ leave_deduction }}</td></tr>
+    <tr><td>Other Deductions</td><td class="amt">{{ other_deductions }}</td></tr>
+    <tr class="total"><td>Total Deductions</td><td class="amt">{{ total_deductions }}</td></tr>
+  </table>
+
+  <table class="lines">
+    <tr class="total" style="font-size:13px;"><td>Net Pay</td><td class="amt" style="font-size:13px;">{{ currency|default("BDT") }} {{ net_pay }}</td></tr>
+    <tr><td colspan="2" class="muted" style="text-align:right;">PF Employer (company contribution): {{ pf_employer_amount }} — not deducted from employee</td></tr>
+  </table>
+
+  <div class="footer">
+    This is a system-generated payslip. For queries contact HR. &nbsp;|&nbsp; {{ tenant_name }} · {{ generated_at }}<br>
+    <span style="font-family:monospace;">{{ payslip_id }}</span> · immutable snapshot (finalized run)
+  </div>
+</body>
+</html>
