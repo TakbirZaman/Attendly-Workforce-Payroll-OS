@@ -27,7 +27,7 @@ class AttendanceRepository:
                         continue
                     if record.check_in_at is not None:
                         raise ValueError(f"Attendance already recorded for {current}; resolve it before approving leave.")
-                    record.status = "on_leave"
+                    record.status = "on_leave_half_day" if duration_type in ("first_half", "second_half") else "on_leave"
                     record.source = "leave"
                     record.leave_type_code = leave_type_code
                     record.duration_type = duration_type
@@ -36,7 +36,7 @@ class AttendanceRepository:
                         company_id=company_id,
                         employee_id=employee_id,
                         attendance_date=current,
-                        status="on_leave",
+                        status="on_leave_half_day" if duration_type in ("first_half", "second_half") else "on_leave",
                         source="leave",
                         leave_type_code=leave_type_code,
                         duration_type=duration_type,
@@ -45,14 +45,23 @@ class AttendanceRepository:
         await self.session.flush()
 
     async def unmark_leave(self, company_id, employee_id, start_date, end_date):
-        await self.session.execute(delete(AttendanceRecord).where(
+        result = await self.session.execute(select(AttendanceRecord).where(
             AttendanceRecord.company_id == company_id,
             AttendanceRecord.employee_id == employee_id,
             AttendanceRecord.attendance_date >= start_date,
             AttendanceRecord.attendance_date <= end_date,
             AttendanceRecord.source == "leave",
-            AttendanceRecord.status == "on_leave",
-        ))
+        ).with_for_update())
+        records = list(result.scalars().all())
+        for record in records:
+            if record.check_in_at is not None:
+                record.status = "present"
+                record.source = "manual"
+                record.leave_type_code = None
+                record.duration_type = None
+            else:
+                await self.session.delete(record)
+        await self.session.flush()
 
     async def list_records(self, company_id, employee_id, start_date, end_date):
         result = await self.session.execute(select(AttendanceRecord).where(
