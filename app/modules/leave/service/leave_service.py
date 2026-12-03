@@ -519,6 +519,21 @@ class LeaveService:
 
     # ---------- Tenant provisioning hook (added during merge) --------------
 
+    async def replace_approval_chain(
+        self, company_id: uuid.UUID, leave_type_id: uuid.UUID | None, steps: list[dict]
+    ):
+        if leave_type_id is not None:
+            leave_type = await self.repo.get_leave_type(company_id, leave_type_id)
+            if leave_type is None:
+                raise LeaveTypeNotFound(f"Leave type {leave_type_id} not found")
+        levels = [int(step["level"]) for step in steps]
+        if levels != list(range(1, len(steps) + 1)):
+            raise ValueError("Approval levels must be sequential starting at 1.")
+        allowed_roles = {"reporting_manager", "hr_manager", "company_admin"}
+        if any(step.get("approver_role") not in allowed_roles for step in steps):
+            raise ValueError("Approval role must be reporting_manager, hr_manager or company_admin.")
+        return await self.repo.replace_approval_chain(company_id, leave_type_id, steps)
+
     async def seed_default_leave_types(self, company_id: uuid.UUID) -> list[LeaveType]:
         """
         Creates the 5 default leave types (Casual/Sick/Annual/Unpaid/
