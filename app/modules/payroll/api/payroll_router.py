@@ -55,6 +55,16 @@ class SalaryStructureOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PayrollAdjustmentIn(BaseModel):
+    period_start: date
+    period_end: date
+    ad_hoc_bonus: Decimal = Field(default=Decimal("0"), ge=0)
+    festival_bonus: Decimal = Field(default=Decimal("0"), ge=0)
+    loan_deduction: Decimal = Field(default=Decimal("0"), ge=0)
+    other_deductions: Decimal = Field(default=Decimal("0"), ge=0)
+    notes: str | None = Field(default=None, max_length=500)
+
+
 class TaxSlabIn(BaseModel):
     min_income: Decimal = Field(ge=0)
     max_income: Decimal | None = Field(default=None, gt=0)
@@ -128,6 +138,34 @@ async def my_salary_structure(user: CurrentUser = Depends(get_current_user),
     if structure is None:
         raise HTTPException(status_code=404, detail="Salary structure not found.")
     return structure
+
+
+@router.post("/adjustments/{employee_id}", status_code=status.HTTP_200_OK,
+             dependencies=[Depends(require_roles(*hr_access))])
+async def save_payroll_adjustment(employee_id: uuid.UUID, payload: PayrollAdjustmentIn,
+                                  user: CurrentUser = Depends(get_current_user),
+                                  session: AsyncSession = Depends(get_db_session)):
+    try:
+        adjustment = await PayrollService(session).save_adjustment(
+            user.company_id, employee_id, payload.period_start, payload.period_end,
+            payload.model_dump(exclude={"period_start", "period_end"}),
+        )
+        await session.commit()
+        return {
+            "id": str(adjustment.id),
+            "employee_id": str(adjustment.employee_id),
+            "period_start": adjustment.period_start,
+            "period_end": adjustment.period_end,
+            "ad_hoc_bonus": adjustment.ad_hoc_bonus,
+            "festival_bonus": adjustment.festival_bonus,
+            "loan_deduction": adjustment.loan_deduction,
+            "other_deductions": adjustment.other_deductions,
+        }
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.post("/tax-slabs", response_model=list[TaxSlabOut],
