@@ -331,6 +331,9 @@ class LeaveService:
         application.decided_at = datetime.utcnow()
 
         leave_type = await self.repo.get_leave_type(company_id, application.leave_type_id)
+        await self.payroll_port.invalidate_leave_change(
+            company_id, application.employee_id, application.start_date, application.end_date
+        )
         await self._debit_balance(application, leave_type)
 
         await self.attendance_port.mark_leave(
@@ -409,6 +412,9 @@ class LeaveService:
 
         if was_approved:
             leave_type = await self.repo.get_leave_type(company_id, application.leave_type_id)
+            await self.payroll_port.invalidate_leave_change(
+                company_id, application.employee_id, application.start_date, application.end_date
+            )
             await self._credit_balance_back(application, leave_type)
             await self.attendance_port.unmark_leave(
                 company_id, application.employee_id, application.start_date, application.end_date
