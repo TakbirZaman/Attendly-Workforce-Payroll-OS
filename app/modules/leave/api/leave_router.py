@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
+from app.modules.attendance.repository.attendance_repository import AttendanceUpdateAdapter
 from app.core.security import CurrentUser, get_current_user, require_roles
 from app.modules.leave.exceptions import LeaveDomainError
 from app.modules.leave.models.leave import LeaveApplicationStatus
@@ -37,6 +38,7 @@ def get_leave_service(session: AsyncSession = Depends(get_db_session)) -> LeaveS
     return LeaveService(
         repo=repo,
         employee_port=DefaultEmployeeDirectoryAdapter(session),
+        attendance_port=AttendanceUpdateAdapter(session),
     )
 
 
