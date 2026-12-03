@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
@@ -223,13 +224,14 @@ async def test_apply_for_leave_locks_employee_before_checks(company_id, employee
     repo = FakeRepo()
     lt = make_leave_type(company_id=company_id, min_days_notice=0)
     repo.leave_types[lt.id] = lt
+    repo.approval_chains[lt.id] = [SimpleNamespace(level=1, approver_role='reporting_manager')]
     repo.balances[(employee_id, lt.id, date.today().year)] = LeaveBalance(
         id=uuid.uuid4(), company_id=company_id, employee_id=employee_id, leave_type_id=lt.id,
         year=date.today().year, opening_balance=Decimal("0"), accrued_days=Decimal("10"),
         used_days=Decimal("0"), carried_forward_days=Decimal("0"), encashed_days=Decimal("0"),
         available_days=Decimal("10"),
     )
-    service = LeaveService(repo=repo, employee_port=FakeEmployeePort({}))
+    service = LeaveService(repo=repo, employee_port=FakeEmployeePort({employee_id: manager_id}))
 
     tomorrow = date.today() + timedelta(days=1)
     await service.apply_for_leave(
