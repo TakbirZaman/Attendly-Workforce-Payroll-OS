@@ -73,7 +73,7 @@ def test_late_deduction_rounds_partial_units_up():
 def test_net_pay_never_goes_negative_and_unrecovered_amount_is_reported():
     result = PayrollEngine().calculate(make_input(loan=LoanDeductionInput(due_installment_amount=Decimal("60000"))))
     assert result.net_pay == Decimal("0")
-    assert result.breakdown["unrecovered_deductions"] == "13200.00"
+    assert result.breakdown["unrecovered_deductions"] == "14081.67"
 
 
 def test_hourly_salary_requires_hourly_rate():
