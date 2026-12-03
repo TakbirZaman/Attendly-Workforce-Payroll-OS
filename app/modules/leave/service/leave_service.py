@@ -396,7 +396,7 @@ class LeaveService:
     async def cancel_application(
         self, company_id: uuid.UUID, application_id: uuid.UUID, employee_id: uuid.UUID
     ) -> LeaveApplication:
-        application = await self.repo.get_application(company_id, application_id)
+        application = await self.repo.get_application(company_id, application_id, for_update=True)
         if not application or application.employee_id != employee_id:
             raise LeaveApplicationNotFound(f"Leave application {application_id} not found")
 
