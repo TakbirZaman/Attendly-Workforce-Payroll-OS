@@ -10,7 +10,7 @@ Scheduled via Celery beat (see app/core/celery_app.py beat_schedule):
 from __future__ import annotations
 
 import asyncio
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from app.core.celery_app import celery_app
 from app.core.database import AsyncSessionLocal
@@ -18,6 +18,7 @@ from app.modules.company.repository.company_repository import CompanyRepository 
 from app.modules.leave.ports import DefaultEmployeeDirectoryAdapter
 from app.modules.leave.repository.leave_repository import LeaveRepository
 from app.modules.leave.service.leave_service import LeaveService
+from app.modules.leave.models.leave import LeaveApplicationStatus
 
 
 @celery_app.task(name="app.modules.leave.tasks.run_accrual_all_companies", bind=True, max_retries=3)
@@ -47,29 +48,68 @@ async def _run_accrual_all_companies() -> dict:
 
 @celery_app.task(name="app.modules.leave.tasks.escalate_overdue_approvals", bind=True, max_retries=3)
 def escalate_overdue_approvals(self):
-    """
-    Runs frequently (e.g. every 30 min). Checks LeavePolicyApprover.auto_escalate_after_hours
-    against each pending approval step's created_at, and bumps current_approval_level
-    or notifies the next approver when the SLA is breached.
-
-    STILL A STUB after the merge pass (returns 0, does nothing) — same as
-    the original upload. Left unimplemented deliberately rather than faked:
-    it depends on the Announcement/Notification module's outbound-send
-    capability, which is a separate module in this project's build plan.
-    Wiring it in is mechanical once that module exists: query pending
-    LeaveApprovalStep rows whose created_at is older than
-    auto_escalate_after_hours, and either bump
-    LeaveApplication.current_approval_level to the next configured level or
-    call NotificationPort.notify(...) as a reminder, per the chain's policy.
-    """
+    """Advance overdue pending approvals to the next configured approver."""
     try:
-        asyncio.run(_escalate_overdue_approvals())
-    except Exception as exc:  # noqa: BLE001
+        return asyncio.run(_escalate_overdue_approvals())
+    except Exception as exc:
         raise self.retry(exc=exc, countdown=120)
 
 
 async def _escalate_overdue_approvals() -> int:
-    return 0
+    now = datetime.now(timezone.utc)
+    escalated_count = 0
+
+    async with AsyncSessionLocal() as session:
+        companies = await CompanyRepository(session).list_active_companies()
+        for company in companies:
+            repo = LeaveRepository(session)
+            service = LeaveService(repo=repo, employee_port=DefaultEmployeeDirectoryAdapter(session))
+            page = 1
+            while True:
+                applications, total = await repo.list_applications(
+                    company_id=company.id,
+                    status=LeaveApplicationStatus.PENDING,
+                    page=page,
+                    page_size=100,
+                )
+                if not applications:
+                    break
+
+                for application in applications:
+                    current_step = next(
+                        (step for step in application.approval_steps
+                         if step.level == application.current_approval_level
+                         and step.status == LeaveApplicationStatus.PENDING),
+                        None,
+                    )
+                    if current_step is None or current_step.created_at is None:
+                        continue
+
+                    chain = await repo.get_approval_chain(company.id, application.leave_type_id)
+                    current_policy = next(
+                        (policy for policy in chain if policy.level == application.current_approval_level),
+                        None,
+                    )
+                    if current_policy is None or not current_policy.auto_escalate_after_hours:
+                        continue
+
+                    created_at = current_step.created_at
+                    if created_at.tzinfo is None:
+                        created_at = created_at.replace(tzinfo=timezone.utc)
+                    overdue_after = timedelta(hours=current_policy.auto_escalate_after_hours)
+                    if now - created_at < overdue_after:
+                        continue
+
+                    if await service.escalate_application(company.id, application):
+                        escalated_count += 1
+
+                if page * 100 >= total:
+                    break
+                page += 1
+
+        await session.commit()
+
+    return escalated_count
 
 
 @celery_app.task(name="app.modules.leave.tasks.seed_defaults_for_company", bind=True, max_retries=3)
