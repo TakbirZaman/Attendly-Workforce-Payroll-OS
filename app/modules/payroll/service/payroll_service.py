@@ -198,7 +198,10 @@ class PayrollService:
             present_days = Decimal(sum(
                 1 for row in attendance_rows
                 if row.status == "present" and row.check_in_at is not None
-            ))
+            )) + Decimal("0.5") * sum(
+                1 for row in attendance_rows
+                if row.status == "present_half_day_leave" and row.check_in_at is not None
+            )
             late_minutes = sum(row.late_minutes for row in attendance_rows)
             overtime_minutes = sum(row.overtime_minutes for row in attendance_rows)
             hours_worked = sum(
