@@ -184,6 +184,12 @@ class NullAttendanceUpdateAdapter:
 # ---------------------------------------------------------------------------
 
 class PayrollLeavePort(Protocol):
+    async def invalidate_leave_change(
+        self, company_id: uuid.UUID, employee_id: uuid.UUID, start_date: date, end_date: date
+    ) -> None:
+        """Invalidate calculated payroll snapshots affected by an approved leave change."""
+        ...
+
     async def flag_unpaid_leave(
         self,
         company_id: uuid.UUID,
@@ -208,6 +214,9 @@ class PayrollLeavePort(Protocol):
 
 
 class NullPayrollLeaveAdapter:
+    async def invalidate_leave_change(self, *args, **kwargs) -> None:
+        return None
+
     async def flag_unpaid_leave(self, *args, **kwargs) -> None:
         return None
 
