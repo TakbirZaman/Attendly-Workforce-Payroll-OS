@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from app.core.database import get_db_session
 from app.modules.attendance.repository.attendance_repository import AttendanceUpdateAdapter
 from app.modules.payroll.service.payroll_service import PayrollLeaveAdapter
+from app.modules.notifications.service.notification_adapter import DatabaseNotificationAdapter
 from app.core.security import CurrentUser, get_current_user, require_roles
 from app.modules.leave.exceptions import LeaveDomainError
 from app.modules.leave.models.leave import LeaveApplicationStatus
@@ -43,6 +44,7 @@ def get_leave_service(session: AsyncSession = Depends(get_db_session)) -> LeaveS
         employee_port=DefaultEmployeeDirectoryAdapter(session),
         attendance_port=AttendanceUpdateAdapter(session),
         payroll_port=PayrollLeaveAdapter(session),
+        notification_port=DatabaseNotificationAdapter(session),
     )
 
 
