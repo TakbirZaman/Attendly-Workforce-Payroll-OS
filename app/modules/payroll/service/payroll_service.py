@@ -40,6 +40,28 @@ def prorated_leave_days(start: date, end: date, total_days: Decimal, period_star
     return min(Decimal(total_days), overlap * Decimal(total_days) / full)
 
 
+async def invalidate_calculated_runs(session: AsyncSession, company_id, employee_id=None, start_date=None, end_date=None):
+    statement = select(PayrollRun).where(
+        PayrollRun.company_id == company_id,
+        PayrollRun.status == "calculated",
+    )
+    if start_date is not None and end_date is not None:
+        statement = statement.where(
+            PayrollRun.period_start <= end_date,
+            PayrollRun.period_end >= start_date,
+        )
+    if employee_id is not None:
+        statement = statement.join(
+            PayrollRunItem, PayrollRunItem.payroll_run_id == PayrollRun.id
+        ).where(PayrollRunItem.employee_id == employee_id)
+    runs = (await session.execute(statement.with_for_update())).scalars().unique().all()
+    for run in runs:
+        await session.execute(delete(PayrollRunItem).where(PayrollRunItem.payroll_run_id == run.id))
+        run.status = "draft"
+        run.calculated_at = None
+    await session.flush()
+
+
 class PayrollService:
     def __init__(self, session: AsyncSession):
         self.session = session
@@ -376,6 +398,9 @@ class PayrollLeaveAdapter:
             UnpaidLeaveAdjustment.start_date == start_date,
             UnpaidLeaveAdjustment.end_date == end_date,
         ))).scalar_one_or_none()
+        await invalidate_calculated_runs(
+            self.session, company_id, employee_id, start_date, end_date
+        )
         if existing is None:
             self.session.add(UnpaidLeaveAdjustment(
                 company_id=company_id, employee_id=employee_id,
@@ -397,6 +422,9 @@ class PayrollLeaveAdapter:
             ).limit(1))).scalar_one_or_none()
         if overlap:
             raise ValueError("Cannot cancel unpaid leave already included in a finalized payroll run.")
+        await invalidate_calculated_runs(
+            self.session, company_id, employee_id, start_date, end_date
+        )
         await self.session.execute(delete(UnpaidLeaveAdjustment).where(
             UnpaidLeaveAdjustment.company_id == company_id,
             UnpaidLeaveAdjustment.employee_id == employee_id,
