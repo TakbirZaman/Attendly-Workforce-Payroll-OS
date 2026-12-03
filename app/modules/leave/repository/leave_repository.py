@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import and_, func, select, text
+from sqlalchemy import and_, delete, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -263,6 +263,23 @@ class LeaveRepository:
             .order_by(LeavePolicyApprover.level)
         )
         return list((await self.session.execute(default_stmt)).scalars().all())
+
+    async def replace_approval_chain(self, company_id: uuid.UUID, leave_type_id: uuid.UUID | None, steps: list[dict]) -> list[LeavePolicyApprover]:
+        """Replace one tenant's default or leave-type-specific approval chain."""
+        await self.session.execute(
+            delete(LeavePolicyApprover).where(
+                LeavePolicyApprover.company_id == company_id,
+                LeavePolicyApprover.leave_type_id.is_(None) if leave_type_id is None
+                else LeavePolicyApprover.leave_type_id == leave_type_id,
+            )
+        )
+        rows = [
+            LeavePolicyApprover(company_id=company_id, leave_type_id=leave_type_id, **step)
+            for step in steps
+        ]
+        self.session.add_all(rows)
+        await self.session.flush()
+        return rows
 
     async def create_approval_step(self, **fields) -> LeaveApprovalStep:
         step = LeaveApprovalStep(**fields)
