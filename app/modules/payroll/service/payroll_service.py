@@ -92,6 +92,7 @@ class PayrollService:
                 setattr(structure, key, value)
             structure.is_active = True
         await self.session.flush()
+        await invalidate_calculated_runs(self.session, company_id, employee_id)
         return structure
 
     async def save_adjustment(self, company_id, employee_id, period_start, period_end, fields):
@@ -155,6 +156,7 @@ class PayrollService:
         }) for item in ordered]
         self.session.add_all(rows)
         await self.session.flush()
+        await invalidate_calculated_runs(self.session, company_id)
         return rows
 
     async def list_tax_slabs(self, company_id):
