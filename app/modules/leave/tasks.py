@@ -19,6 +19,7 @@ from app.modules.leave.ports import DefaultEmployeeDirectoryAdapter
 from app.modules.leave.repository.leave_repository import LeaveRepository
 from app.modules.leave.service.leave_service import LeaveService
 from app.modules.leave.models.leave import LeaveApplicationStatus
+from app.modules.notifications.service.notification_adapter import DatabaseNotificationAdapter
 
 
 @celery_app.task(name="app.modules.leave.tasks.run_accrual_all_companies", bind=True, max_retries=3)
@@ -63,7 +64,7 @@ async def _escalate_overdue_approvals() -> int:
         companies = await CompanyRepository(session).list_active_companies()
         for company in companies:
             repo = LeaveRepository(session)
-            service = LeaveService(repo=repo, employee_port=DefaultEmployeeDirectoryAdapter(session))
+            service = LeaveService(repo=repo, employee_port=DefaultEmployeeDirectoryAdapter(session), notification_port=DatabaseNotificationAdapter(session))
             page = 1
             while True:
                 applications, total = await repo.list_applications(
