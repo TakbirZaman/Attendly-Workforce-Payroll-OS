@@ -145,7 +145,7 @@ class LeaveRepository:
         return application
 
     async def get_application(
-        self, company_id: uuid.UUID, application_id: uuid.UUID
+        self, company_id: uuid.UUID, application_id: uuid.UUID, for_update: bool = False
     ) -> LeaveApplication | None:
         stmt = (
             select(LeaveApplication)
@@ -155,6 +155,8 @@ class LeaveRepository:
                 LeaveApplication.company_id == company_id,
             )
         )
+        if for_update:
+            stmt = stmt.with_for_update()
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def list_overlapping_applications(
