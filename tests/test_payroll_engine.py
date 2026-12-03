@@ -95,3 +95,27 @@ def test_invalid_working_day_count_is_rejected():
     attendance = AttendanceSummary(0, Decimal("0"), Decimal("0"), 0, Decimal("0"))
     with pytest.raises(ValueError, match="total_working_days"):
         PayrollEngine().calculate(make_input(attendance=attendance))
+
+
+def test_progressive_tax_rejects_gaps_between_bands():
+    slabs = [
+        TaxSlab(Decimal("0"), Decimal("350000"), Decimal("0")),
+        TaxSlab(Decimal("400000"), None, Decimal("10")),
+    ]
+    with pytest.raises(ValueError, match="contiguous"):
+        calculate_tax(Decimal("500000"), slabs)
+
+
+def test_progressive_tax_requires_open_ended_final_band():
+    slabs = [
+        TaxSlab(Decimal("0"), Decimal("350000"), Decimal("0")),
+        TaxSlab(Decimal("350000"), Decimal("650000"), Decimal("5")),
+    ]
+    with pytest.raises(ValueError, match="final tax slab"):
+        calculate_tax(Decimal("700000"), slabs)
+
+
+def test_progressive_tax_requires_first_band_to_start_at_zero():
+    slabs = [TaxSlab(Decimal("100000"), None, Decimal("10"))]
+    with pytest.raises(ValueError, match="start at zero"):
+        calculate_tax(Decimal("500000"), slabs)
