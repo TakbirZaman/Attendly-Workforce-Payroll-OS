@@ -14,7 +14,7 @@ from app.modules.payroll.engine import (
     SalaryStructure as EngineSalaryStructure, SalaryType, TaxSlab,
 )
 from app.modules.payroll.models.payroll import (
-    PayrollRun, PayrollRunItem, PayrollTaxSlab, SalaryStructure, UnpaidLeaveAdjustment,
+    PayrollAdjustment, PayrollRun, PayrollRunItem, PayrollTaxSlab, SalaryStructure, UnpaidLeaveAdjustment,
 )
 
 
@@ -71,6 +71,45 @@ class PayrollService:
             structure.is_active = True
         await self.session.flush()
         return structure
+
+    async def save_adjustment(self, company_id, employee_id, period_start, period_end, fields):
+        last_day = calendar.monthrange(period_start.year, period_start.month)[1]
+        if period_start.day != 1 or period_end != date(period_start.year, period_start.month, last_day):
+            raise ValueError("Adjustments must target one complete calendar month.")
+        run = (await self.session.execute(select(PayrollRun).where(
+            PayrollRun.company_id == company_id,
+            PayrollRun.period_start == period_start,
+            PayrollRun.period_end == period_end,
+        ))).scalar_one_or_none()
+        if run and run.status in ("calculated", "finalized"):
+            raise ValueError("Payroll adjustments are locked after calculation.")
+        employee = (await self.session.execute(select(Employee).where(
+            Employee.id == employee_id, Employee.company_id == company_id, Employee.is_active.is_(True)
+        ))).scalar_one_or_none()
+        if employee is None:
+            raise LookupError("Employee not found.")
+        adjustment = (await self.session.execute(select(PayrollAdjustment).where(
+            PayrollAdjustment.company_id == company_id,
+            PayrollAdjustment.employee_id == employee_id,
+            PayrollAdjustment.period_start == period_start,
+            PayrollAdjustment.period_end == period_end,
+        ))).scalar_one_or_none()
+        values = {key: Decimal(str(value)) for key, value in fields.items() if key != "notes"}
+        if any(value < 0 for value in values.values()):
+            raise ValueError("Payroll adjustments cannot be negative.")
+        if adjustment is None:
+            adjustment = PayrollAdjustment(
+                company_id=company_id, employee_id=employee_id,
+                period_start=period_start, period_end=period_end,
+                **values, notes=fields.get("notes"),
+            )
+            self.session.add(adjustment)
+        else:
+            for key, value in values.items():
+                setattr(adjustment, key, value)
+            adjustment.notes = fields.get("notes")
+        await self.session.flush()
+        return adjustment
 
     async def replace_tax_slabs(self, company_id, slabs):
         ordered = sorted(slabs, key=lambda item: Decimal(str(item["min_income"])))
@@ -218,6 +257,17 @@ class PayrollService:
             else:
                 overtime_amount = Decimal("0")
 
+            adjustment = (await self.session.execute(select(PayrollAdjustment).where(
+                PayrollAdjustment.company_id == run.company_id,
+                PayrollAdjustment.employee_id == employee.id,
+                PayrollAdjustment.period_start == run.period_start,
+                PayrollAdjustment.period_end == run.period_end,
+            ))).scalar_one_or_none()
+            ad_hoc_bonus = Decimal(adjustment.ad_hoc_bonus) if adjustment else Decimal("0")
+            festival_bonus = Decimal(adjustment.festival_bonus) if adjustment else Decimal("0")
+            loan_deduction = Decimal(adjustment.loan_deduction) if adjustment else Decimal("0")
+            other_deductions = Decimal(adjustment.other_deductions) if adjustment else Decimal("0")
+
             calc_input = PayrollCalculationInput(
                 salary_structure=salary,
                 attendance=AttendanceSummary(
@@ -229,10 +279,11 @@ class PayrollService:
                 ),
                 leave=LeaveSummary(paid_leave_days=paid_leave_days, unpaid_leave_days=unpaid_leave_days),
                 overtime=OvertimeInput(amount=overtime_amount),
-                bonus=BonusInput(),
-                loan=LoanDeductionInput(),
+                bonus=BonusInput(ad_hoc_amount=ad_hoc_bonus, festival_bonus_amount=festival_bonus),
+                loan=LoanDeductionInput(due_installment_amount=loan_deduction),
                 tax_slabs=tax_slabs,
                 late_deduction_policy=LateDeductionPolicy(),
+                other_deductions=other_deductions,
                 periods_per_year=12,
             )
             result = self.engine.calculate(calc_input)
