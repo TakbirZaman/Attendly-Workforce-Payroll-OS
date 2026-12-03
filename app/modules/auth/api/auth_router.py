@@ -2,8 +2,9 @@
 from __future__ import annotations
 import hashlib
 import hmac
+import re
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db_session
@@ -13,7 +14,7 @@ from app.modules.employee.models.employee import Employee
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: str = Field(max_length=254)
     password: str = Field(min_length=1, max_length=128)
 
 class UserSummary(BaseModel):
@@ -43,7 +44,9 @@ def _verify_password(password: str, encoded: str | None) -> bool:
 
 @router.post("/login", response_model=LoginResponse)
 async def login(payload: LoginRequest, session: AsyncSession = Depends(get_db_session)):
-    email = str(payload.email).strip().lower()
+    email = payload.email.strip().lower()
+    if not re.fullmatch(r\"[^\\s@]+@[^\\s@]+\\.[^\\s@]+\", email):
+        raise HTTPException(status_code=400, detail=\"Invalid email address.\")
     result = await session.execute(select(Employee).where(Employee.email == email, Employee.is_active.is_(True)))
     employee = result.scalar_one_or_none()
     if employee is None or not _verify_password(payload.password, employee.password_hash):
