@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,7 +49,56 @@ def _handle_domain_error(exc: LeaveDomainError):
     raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
+
+
+class ApprovalStepConfig(BaseModel):
+    level: int = Query(ge=1, le=5)
+    approver_role: Literal["reporting_manager", "hr_manager", "company_admin"]
+    auto_escalate_after_hours: int | None = Query(default=None, ge=1, le=720)
+
+
+class ApprovalChainReplace(BaseModel):
+    leave_type_id: uuid.UUID | None = None
+    steps: list[ApprovalStepConfig] = Query(min_length=1, max_length=5)
+
+
 # ---------- Leave Types (Admin/HR configuration) ----------
+
+
+
+@router.put(
+    "/approval-chain",
+    dependencies=[Depends(require_roles("company_admin", "hr_manager"))],
+)
+async def replace_approval_chain(
+    payload: ApprovalChainReplace,
+    user: CurrentUser = Depends(get_current_user),
+    service: LeaveService = Depends(get_leave_service),
+):
+    try:
+        steps = await service.replace_approval_chain(
+            user.company_id,
+            payload.leave_type_id,
+            [step.model_dump() for step in payload.steps],
+        )
+        await service.repo.session.commit()
+        return {
+            "leave_type_id": str(payload.leave_type_id) if payload.leave_type_id else None,
+            "steps": [
+                {
+                    "level": step.level,
+                    "approver_role": step.approver_role,
+                    "auto_escalate_after_hours": step.auto_escalate_after_hours,
+                }
+                for step in steps
+            ],
+        }
+    except LeaveDomainError as exc:
+        await service.repo.session.rollback()
+        _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
 
 @router.post(
     "/types",
