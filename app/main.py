@@ -3,7 +3,7 @@ import os
 from collections import defaultdict, deque
 from time import monotonic
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
@@ -74,7 +74,7 @@ app.include_router(payroll_router)
 
 
 @app.get("/health")
-async def health(session: AsyncSession = __import__("fastapi").Depends(get_db_session)):
+async def health(session: AsyncSession = Depends(get_db_session)):
     try:
         await session.execute(text("SELECT 1"))
         return {"status": "ok"}
