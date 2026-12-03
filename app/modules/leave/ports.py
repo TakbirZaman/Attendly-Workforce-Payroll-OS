@@ -104,11 +104,20 @@ class DefaultEmployeeDirectoryAdapter:
         from app.modules.employee.models.employee import Employee  # Phase 1 module
 
         if role == "reporting_manager":
-            stmt = select(Employee.reporting_manager_id).where(
-                Employee.id == employee_id, Employee.company_id == company_id
+            from sqlalchemy.orm import aliased
+
+            manager = aliased(Employee)
+            stmt = (
+                select(manager.id)
+                .join(Employee, Employee.reporting_manager_id == manager.id)
+                .where(
+                    Employee.id == employee_id,
+                    Employee.company_id == company_id,
+                    manager.company_id == company_id,
+                    manager.is_active.is_(True),
+                )
             )
-            manager_id = (await self.session.execute(stmt)).scalar_one_or_none()
-            return manager_id
+            return (await self.session.execute(stmt)).scalar_one_or_none()
 
         if role in ("hr_manager", "company_admin"):
             from sqlalchemy import or_
