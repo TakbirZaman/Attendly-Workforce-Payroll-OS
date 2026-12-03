@@ -194,6 +194,12 @@ class LeaveService:
                     f"Insufficient {leave_type.name} balance: {available} available, {total_days} requested"
                 )
 
+        chain = await self.repo.get_approval_chain(company_id, leave_type_id)
+        if not chain:
+            raise ApproverResolutionFailed(
+                "No approval chain is configured for this leave type or company."
+            )
+
         application = await self.repo.create_application(
             company_id=company_id,
             employee_id=employee_id,
@@ -210,7 +216,6 @@ class LeaveService:
 
         # Build the approval chain snapshot at application time (policy changes
         # later should not retroactively alter an in-flight application).
-        chain = await self.repo.get_approval_chain(company_id, leave_type_id)
         first_approver_id: uuid.UUID | None = None
         # Ensure relationship is loaded list before appending (fixes async lazy-load bug #4)
         if not hasattr(application, "approval_steps") or application.approval_steps is None:
@@ -272,7 +277,7 @@ class LeaveService:
         approve: bool,
         comment: str | None,
     ) -> LeaveApplication:
-        application = await self.repo.get_application(company_id, application_id)
+        application = await self.repo.get_application(company_id, application_id, for_update=True)
         if not application:
             raise LeaveApplicationNotFound(f"Leave application {application_id} not found")
 
