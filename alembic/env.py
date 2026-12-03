@@ -12,6 +12,7 @@ from app.core.database import Base, ASYNC_DATABASE_URL, get_sync_url
 import app.modules.company.models.company  # noqa: F401
 import app.modules.employee.models.employee  # noqa: F401
 import app.modules.leave.models.leave  # noqa: F401
+import app.modules.payroll.models.payroll  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
