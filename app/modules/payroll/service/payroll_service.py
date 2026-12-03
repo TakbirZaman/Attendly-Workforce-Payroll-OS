@@ -2,7 +2,7 @@
 import calendar
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.attendance.models.attendance import AttendanceRecord
@@ -183,6 +183,18 @@ class PayrollService:
             )
         )
         employees = employee_rows.all()
+        active_employee_count = (await self.session.execute(
+            select(func.count()).select_from(Employee).where(
+                Employee.company_id == run.company_id,
+                Employee.is_active.is_(True),
+            )
+        )).scalar_one()
+        if not employees:
+            raise ValueError("No active employees have salary structures configured.")
+        if len(employees) != active_employee_count:
+            raise ValueError(
+                f"Payroll setup incomplete: {active_employee_count - len(employees)} active employee(s) lack a salary structure."
+            )
         tax_rows = await self.list_tax_slabs(run.company_id)
         tax_slabs = [TaxSlab(Decimal(row.min_income), Decimal(row.max_income) if row.max_income is not None else None, Decimal(row.rate_pct)) for row in tax_rows]
         total_working_days = working_days_between(run.period_start, run.period_end)
