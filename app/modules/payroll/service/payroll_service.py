@@ -143,10 +143,14 @@ class PayrollService:
             rate = Decimal(str(slab["rate_pct"]))
             if lower < 0 or not 0 <= rate <= 100 or (upper is not None and upper <= lower):
                 raise ValueError("Invalid tax slab range or rate.")
-            if index and previous_max is not None and lower < previous_max:
-                raise ValueError("Tax slab ranges cannot overlap.")
+            if index == 0 and lower != 0:
+                raise ValueError("Tax slabs must start at zero income.")
+            if index and previous_max != lower:
+                raise ValueError("Tax slab ranges must be contiguous without gaps or overlaps.")
             if index < len(ordered) - 1 and upper is None:
                 raise ValueError("Only the final tax slab may have an open-ended upper range.")
+            if index == len(ordered) - 1 and upper is not None:
+                raise ValueError("The final tax slab must be open-ended.")
             previous_max = upper
         await self.session.execute(delete(PayrollTaxSlab).where(PayrollTaxSlab.company_id == company_id))
         rows = [PayrollTaxSlab(company_id=company_id, **{
