@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.attendance.models.attendance import AttendanceRecord, Shift
 from app.modules.employee.models.employee import Employee
+from app.modules.payroll.service.payroll_service import invalidate_calculated_runs
 
 
 def local_now() -> datetime:
@@ -90,6 +91,7 @@ class AttendanceService:
             record.status = 'present_half_day_leave'
         record.late_minutes = late_minutes
         await self.session.flush()
+        await invalidate_calculated_runs(self.session, company_id, employee_id, today, today)
         return record
 
     async def check_out(self, company_id, employee_id):
@@ -117,6 +119,7 @@ class AttendanceService:
                 overtime = int((now - shift_end).total_seconds() // 60) - shift.overtime_after_minutes
                 record.overtime_minutes = max(0, overtime)
         await self.session.flush()
+        await invalidate_calculated_runs(self.session, company_id, employee_id, now.date(), now.date())
         return record
 
     async def list_records(self, company_id, employee_id, start_date, end_date):
