@@ -224,7 +224,13 @@ async def test_apply_for_leave_locks_employee_before_checks(company_id, employee
     repo = FakeRepo()
     lt = make_leave_type(company_id=company_id, min_days_notice=0)
     repo.leave_types[lt.id] = lt
-    repo.approval_chains[lt.id] = [SimpleNamespace(level=1, approver_role='reporting_manager')]
+    configured_chain = [SimpleNamespace(level=1, approver_role='reporting_manager')]
+    repo.approval_chains[lt.id] = configured_chain
+
+    async def get_configured_chain(_company_id, _leave_type_id):
+        return configured_chain
+
+    repo.get_approval_chain = get_configured_chain
     repo.balances[(employee_id, lt.id, date.today().year)] = LeaveBalance(
         id=uuid.uuid4(), company_id=company_id, employee_id=employee_id, leave_type_id=lt.id,
         year=date.today().year, opening_balance=Decimal("0"), accrued_days=Decimal("10"),
