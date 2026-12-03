@@ -197,14 +197,25 @@ def calculate_tax(taxable_annual_income: Decimal, slabs: list[TaxSlab]) -> Decim
     if taxable_annual_income <= 0:
         return Decimal("0")
     tax = Decimal("0")
-    for slab in sorted(slabs, key=lambda item: item.min_income):
+    ordered = sorted(slabs, key=lambda item: item.min_income)
+    previous_max = None
+    for index, slab in enumerate(ordered):
         if slab.rate_pct < 0 or slab.rate_pct > 100:
             raise ValueError("Tax slab rates must be between 0 and 100 percent.")
-        if slab.max_income is not None and slab.max_income <= slab.min_income:
-            raise ValueError("Tax slab upper bound must exceed its lower bound.")
+        if slab.min_income < 0 or (slab.max_income is not None and slab.max_income <= slab.min_income):
+            raise ValueError("Tax slab income ranges are invalid.")
+        if index == 0 and slab.min_income != 0:
+            raise ValueError("Tax slabs must start at zero income.")
+        if index and previous_max != slab.min_income:
+            raise ValueError("Tax slab ranges must be contiguous without gaps or overlaps.")
+        if index < len(ordered) - 1 and slab.max_income is None:
+            raise ValueError("Only the final tax slab may have an open-ended upper range.")
+        if index == len(ordered) - 1 and slab.max_income is not None:
+            raise ValueError("The final tax slab must be open-ended.")
         upper = slab.max_income if slab.max_income is not None else taxable_annual_income
         taxable_in_band = max(Decimal("0"), min(taxable_annual_income, upper) - slab.min_income)
         tax += taxable_in_band * (slab.rate_pct / Decimal("100"))
+        previous_max = slab.max_income
     return money(tax)
 
 
