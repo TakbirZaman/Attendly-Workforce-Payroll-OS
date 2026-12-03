@@ -22,7 +22,7 @@ class AttendanceRepository:
                 ).with_for_update())
                 record = result.scalar_one_or_none()
                 if record is not None:
-                    if record.source == "leave" and record.status == "on_leave":
+                    if record.source == "leave" and record.leave_type_code == leave_type_code and record.duration_type == duration_type and record.status in ("on_leave", "on_leave_half_day", "present_half_day_leave"):
                         current += timedelta(days=1)
                         continue
                     if record.check_in_at is not None:
