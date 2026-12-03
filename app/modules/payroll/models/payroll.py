@@ -73,3 +73,19 @@ class UnpaidLeaveAdjustment(Base):
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     total_days: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class PayrollAdjustment(Base):
+    __tablename__ = "payroll_adjustments"
+    __table_args__ = (UniqueConstraint("company_id", "employee_id", "period_start", "period_end", name="uq_payroll_adjustment_employee_period"),)
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    company_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"), nullable=False, index=True)
+    employee_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    ad_hoc_bonus: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    festival_bonus: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    loan_deduction: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    other_deductions: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, default=0)
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
