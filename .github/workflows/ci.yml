@@ -19,4 +19,4 @@ jobs:
       - name: Compile Python modules
         run: python -m compileall -q app
       - name: Run unit tests
-        run: pytest -q
+        run: pytest -q tests
