@@ -320,12 +320,15 @@ class PayrollLeaveAdapter:
         await self.session.flush()
 
     async def unflag_unpaid_leave(self, company_id, employee_id, start_date, end_date):
-        overlap = (await self.session.execute(select(PayrollRun.id).where(
-            PayrollRun.company_id == company_id,
-            PayrollRun.status == "finalized",
-            PayrollRun.period_start <= end_date,
-            PayrollRun.period_end >= start_date,
-        ).limit(1))).scalar_one_or_none()
+        overlap = (await self.session.execute(select(PayrollRun.id)
+            .join(PayrollRunItem, PayrollRunItem.payroll_run_id == PayrollRun.id)
+            .where(
+                PayrollRun.company_id == company_id,
+                PayrollRunItem.employee_id == employee_id,
+                PayrollRun.status == "finalized",
+                PayrollRun.period_start <= end_date,
+                PayrollRun.period_end >= start_date,
+            ).limit(1))).scalar_one_or_none()
         if overlap:
             raise ValueError("Cannot cancel unpaid leave already included in a finalized payroll run.")
         await self.session.execute(delete(UnpaidLeaveAdjustment).where(
