@@ -11,3 +11,4 @@ pytest-asyncio==1.4.0
 greenlet==3.5.5
 celery==5.5.0
 redis==6.4.0
+PyJWT==2.10.1
