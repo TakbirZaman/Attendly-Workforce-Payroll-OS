@@ -26,8 +26,11 @@ class AttendanceRepository:
                         current += timedelta(days=1)
                         continue
                     if record.check_in_at is not None:
-                        raise ValueError(f"Attendance already recorded for {current}; resolve it before approving leave.")
-                    record.status = "on_leave_half_day" if duration_type in ("first_half", "second_half") else "on_leave"
+                        if duration_type != "second_half":
+                            raise ValueError(f"Attendance already recorded for {current}; first-half leave cannot be applied after check-in.")
+                        record.status = "present_half_day_leave"
+                    else:
+                        record.status = "on_leave_half_day" if duration_type in ("first_half", "second_half") else "on_leave"
                     record.source = "leave"
                     record.leave_type_code = leave_type_code
                     record.duration_type = duration_type
