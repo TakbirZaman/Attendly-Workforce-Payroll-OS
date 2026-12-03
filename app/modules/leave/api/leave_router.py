@@ -2,11 +2,16 @@ from __future__ import annotations
 
 import uuid
 from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 
 from app.core.database import get_db_session
+from app.modules.attendance.repository.attendance_repository import AttendanceUpdateAdapter
+from app.modules.payroll.service.payroll_service import PayrollLeaveAdapter
+from app.modules.notifications.service.notification_adapter import DatabaseNotificationAdapter
 from app.core.security import CurrentUser, get_current_user, require_roles
 from app.modules.leave.exceptions import LeaveDomainError
 from app.modules.leave.models.leave import LeaveApplicationStatus
@@ -37,6 +42,9 @@ def get_leave_service(session: AsyncSession = Depends(get_db_session)) -> LeaveS
     return LeaveService(
         repo=repo,
         employee_port=DefaultEmployeeDirectoryAdapter(session),
+        attendance_port=AttendanceUpdateAdapter(session),
+        payroll_port=PayrollLeaveAdapter(session),
+        notification_port=DatabaseNotificationAdapter(session),
     )
 
 
@@ -44,7 +52,56 @@ def _handle_domain_error(exc: LeaveDomainError):
     raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
 
+
+
+class ApprovalStepConfig(BaseModel):
+    level: int = Field(ge=1, le=5)
+    approver_role: Literal["reporting_manager", "hr_manager", "company_admin"]
+    auto_escalate_after_hours: int | None = Field(default=None, ge=1, le=720)
+
+
+class ApprovalChainReplace(BaseModel):
+    leave_type_id: uuid.UUID | None = None
+    steps: list[ApprovalStepConfig] = Field(min_length=1, max_length=5)
+
+
 # ---------- Leave Types (Admin/HR configuration) ----------
+
+
+
+@router.put(
+    "/approval-chain",
+    dependencies=[Depends(require_roles("company_admin", "hr_manager"))],
+)
+async def replace_approval_chain(
+    payload: ApprovalChainReplace,
+    user: CurrentUser = Depends(get_current_user),
+    service: LeaveService = Depends(get_leave_service),
+):
+    try:
+        steps = await service.replace_approval_chain(
+            user.company_id,
+            payload.leave_type_id,
+            [step.model_dump() for step in payload.steps],
+        )
+        await service.repo.session.commit()
+        return {
+            "leave_type_id": str(payload.leave_type_id) if payload.leave_type_id else None,
+            "steps": [
+                {
+                    "level": step.level,
+                    "approver_role": step.approver_role,
+                    "auto_escalate_after_hours": step.auto_escalate_after_hours,
+                }
+                for step in steps
+            ],
+        }
+    except LeaveDomainError as exc:
+        await service.repo.session.rollback()
+        _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=422, detail=str(exc))
 
 @router.post(
     "/types",
@@ -207,6 +264,9 @@ async def decide_application(
     except LeaveDomainError as exc:
         await service.repo.session.rollback()
         _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.post("/applications/{application_id}/cancel", response_model=LeaveApplicationOut)
@@ -226,3 +286,6 @@ async def cancel_application(
     except LeaveDomainError as exc:
         await service.repo.session.rollback()
         _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))

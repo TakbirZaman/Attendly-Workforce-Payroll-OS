@@ -104,18 +104,28 @@ class DefaultEmployeeDirectoryAdapter:
         from app.modules.employee.models.employee import Employee  # Phase 1 module
 
         if role == "reporting_manager":
-            stmt = select(Employee.reporting_manager_id).where(
-                Employee.id == employee_id, Employee.company_id == company_id
+            from sqlalchemy.orm import aliased
+
+            manager = aliased(Employee)
+            stmt = (
+                select(manager.id)
+                .join(Employee, Employee.reporting_manager_id == manager.id)
+                .where(
+                    Employee.id == employee_id,
+                    Employee.company_id == company_id,
+                    manager.company_id == company_id,
+                    manager.is_active.is_(True),
+                )
             )
-            manager_id = (await self.session.execute(stmt)).scalar_one_or_none()
-            return manager_id
+            return (await self.session.execute(stmt)).scalar_one_or_none()
 
         if role in ("hr_manager", "company_admin"):
+            from sqlalchemy import or_
             stmt = (
                 select(Employee.id)
                 .where(
                     Employee.company_id == company_id,
-                    Employee.role == role,
+                    or_(Employee.role == role, Employee.roles.any(role)),
                     Employee.is_active.is_(True),
                 )
                 .order_by(Employee.id)  # deterministic pick if multiple qualify
@@ -183,6 +193,12 @@ class NullAttendanceUpdateAdapter:
 # ---------------------------------------------------------------------------
 
 class PayrollLeavePort(Protocol):
+    async def invalidate_leave_change(
+        self, company_id: uuid.UUID, employee_id: uuid.UUID, start_date: date, end_date: date
+    ) -> None:
+        """Invalidate calculated payroll snapshots affected by an approved leave change."""
+        ...
+
     async def flag_unpaid_leave(
         self,
         company_id: uuid.UUID,
@@ -207,6 +223,9 @@ class PayrollLeavePort(Protocol):
 
 
 class NullPayrollLeaveAdapter:
+    async def invalidate_leave_change(self, *args, **kwargs) -> None:
+        return None
+
     async def flag_unpaid_leave(self, *args, **kwargs) -> None:
         return None
 

@@ -194,6 +194,12 @@ class LeaveService:
                     f"Insufficient {leave_type.name} balance: {available} available, {total_days} requested"
                 )
 
+        chain = await self.repo.get_approval_chain(company_id, leave_type_id)
+        if not chain:
+            raise ApproverResolutionFailed(
+                "No approval chain is configured for this leave type or company."
+            )
+
         application = await self.repo.create_application(
             company_id=company_id,
             employee_id=employee_id,
@@ -210,7 +216,6 @@ class LeaveService:
 
         # Build the approval chain snapshot at application time (policy changes
         # later should not retroactively alter an in-flight application).
-        chain = await self.repo.get_approval_chain(company_id, leave_type_id)
         first_approver_id: uuid.UUID | None = None
         # Ensure relationship is loaded list before appending (fixes async lazy-load bug #4)
         if not hasattr(application, "approval_steps") or application.approval_steps is None:
@@ -272,7 +277,7 @@ class LeaveService:
         approve: bool,
         comment: str | None,
     ) -> LeaveApplication:
-        application = await self.repo.get_application(company_id, application_id)
+        application = await self.repo.get_application(company_id, application_id, for_update=True)
         if not application:
             raise LeaveApplicationNotFound(f"Leave application {application_id} not found")
 
@@ -326,6 +331,9 @@ class LeaveService:
         application.decided_at = datetime.utcnow()
 
         leave_type = await self.repo.get_leave_type(company_id, application.leave_type_id)
+        await self.payroll_port.invalidate_leave_change(
+            company_id, application.employee_id, application.start_date, application.end_date
+        )
         await self._debit_balance(application, leave_type)
 
         await self.attendance_port.mark_leave(
@@ -352,10 +360,46 @@ class LeaveService:
         )
         return application
 
+    async def escalate_application(
+        self, company_id: uuid.UUID, application: LeaveApplication
+    ) -> bool:
+        """Move a pending application to its already-snapshotted next approver."""
+        if application.company_id != company_id or application.status != LeaveApplicationStatus.PENDING:
+            return False
+
+        current_step = next(
+            (step for step in application.approval_steps
+             if step.level == application.current_approval_level
+             and step.status == LeaveApplicationStatus.PENDING),
+            None,
+        )
+        if current_step is None:
+            return False
+
+        next_step = next(
+            (step for step in application.approval_steps
+             if step.level == application.current_approval_level + 1),
+            None,
+        )
+        # Do not silently skip a final approver or fabricate an approval chain.
+        if next_step is None:
+            return False
+
+        current_step.status = LeaveApplicationStatus.ESCALATED
+        current_step.acted_at = datetime.utcnow()
+        application.current_approval_level += 1
+        await self.repo.session.flush()
+        await self.notification_port.notify(
+            next_step.approver_id,
+            "leave_approval_escalated",
+            {"application_id": str(application.id), "employee_id": str(application.employee_id)},
+        )
+        return True
+
     async def cancel_application(
         self, company_id: uuid.UUID, application_id: uuid.UUID, employee_id: uuid.UUID
     ) -> LeaveApplication:
-        application = await self.repo.get_application(company_id, application_id)
+        application = await self.repo.get_application(company_id, application_id, for_update=True)
         if not application or application.employee_id != employee_id:
             raise LeaveApplicationNotFound(f"Leave application {application_id} not found")
 
@@ -368,6 +412,9 @@ class LeaveService:
 
         if was_approved:
             leave_type = await self.repo.get_leave_type(company_id, application.leave_type_id)
+            await self.payroll_port.invalidate_leave_change(
+                company_id, application.employee_id, application.start_date, application.end_date
+            )
             await self._credit_balance_back(application, leave_type)
             await self.attendance_port.unmark_leave(
                 company_id, application.employee_id, application.start_date, application.end_date
@@ -477,6 +524,21 @@ class LeaveService:
         return created
 
     # ---------- Tenant provisioning hook (added during merge) --------------
+
+    async def replace_approval_chain(
+        self, company_id: uuid.UUID, leave_type_id: uuid.UUID | None, steps: list[dict]
+    ):
+        if leave_type_id is not None:
+            leave_type = await self.repo.get_leave_type(company_id, leave_type_id)
+            if leave_type is None:
+                raise LeaveTypeNotFound(f"Leave type {leave_type_id} not found")
+        levels = [int(step["level"]) for step in steps]
+        if levels != list(range(1, len(steps) + 1)):
+            raise ValueError("Approval levels must be sequential starting at 1.")
+        allowed_roles = {"reporting_manager", "hr_manager", "company_admin"}
+        if any(step.get("approver_role") not in allowed_roles for step in steps):
+            raise ValueError("Approval role must be reporting_manager, hr_manager or company_admin.")
+        return await self.repo.replace_approval_chain(company_id, leave_type_id, steps)
 
     async def seed_default_leave_types(self, company_id: uuid.UUID) -> list[LeaveType]:
         """
