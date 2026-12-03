@@ -6,6 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
 
 from app.core.database import get_db_session
 from app.modules.attendance.repository.attendance_repository import AttendanceUpdateAdapter
@@ -52,14 +53,14 @@ def _handle_domain_error(exc: LeaveDomainError):
 
 
 class ApprovalStepConfig(BaseModel):
-    level: int = Query(ge=1, le=5)
+    level: int = Field(ge=1, le=5)
     approver_role: Literal["reporting_manager", "hr_manager", "company_admin"]
-    auto_escalate_after_hours: int | None = Query(default=None, ge=1, le=720)
+    auto_escalate_after_hours: int | None = Field(default=None, ge=1, le=720)
 
 
 class ApprovalChainReplace(BaseModel):
     leave_type_id: uuid.UUID | None = None
-    steps: list[ApprovalStepConfig] = Query(min_length=1, max_length=5)
+    steps: list[ApprovalStepConfig] = Field(min_length=1, max_length=5)
 
 
 # ---------- Leave Types (Admin/HR configuration) ----------
