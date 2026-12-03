@@ -111,11 +111,12 @@ class DefaultEmployeeDirectoryAdapter:
             return manager_id
 
         if role in ("hr_manager", "company_admin"):
+            from sqlalchemy import or_
             stmt = (
                 select(Employee.id)
                 .where(
                     Employee.company_id == company_id,
-                    Employee.role == role,
+                    or_(Employee.role == role, Employee.roles.any(role)),
                     Employee.is_active.is_(True),
                 )
                 .order_by(Employee.id)  # deterministic pick if multiple qualify
