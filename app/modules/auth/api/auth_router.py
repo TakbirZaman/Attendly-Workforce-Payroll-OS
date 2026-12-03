@@ -45,7 +45,7 @@ def _verify_password(password: str, encoded: str | None) -> bool:
 @router.post("/login", response_model=LoginResponse)
 async def login(payload: LoginRequest, session: AsyncSession = Depends(get_db_session)):
     email = payload.email.strip().lower()
-    if not re.fullmatch(r\"[^\\s@]+@[^\\s@]+\\.[^\\s@]+\", email):
+    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email):
         raise HTTPException(status_code=400, detail=\"Invalid email address.\")
     result = await session.execute(select(Employee).where(Employee.email == email, Employee.is_active.is_(True)))
     employee = result.scalar_one_or_none()
