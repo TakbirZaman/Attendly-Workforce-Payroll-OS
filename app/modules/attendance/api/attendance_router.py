@@ -1,7 +1,7 @@
 """Attendance and shift APIs."""
 from __future__ import annotations
 import uuid
-from datetime import date, timedelta, time
+from datetime import date, datetime, timedelta, time
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,8 +37,8 @@ class AttendanceOut(BaseModel):
     id: uuid.UUID
     employee_id: uuid.UUID
     attendance_date: date
-    check_in_at: object | None
-    check_out_at: object | None
+    check_in_at: datetime | None
+    check_out_at: datetime | None
     status: str
     source: str
     late_minutes: int
