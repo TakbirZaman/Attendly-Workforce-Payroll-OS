@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.modules.attendance.repository.attendance_repository import AttendanceUpdateAdapter
+from app.modules.payroll.service.payroll_service import PayrollLeaveAdapter
 from app.core.security import CurrentUser, get_current_user, require_roles
 from app.modules.leave.exceptions import LeaveDomainError
 from app.modules.leave.models.leave import LeaveApplicationStatus
@@ -39,6 +40,7 @@ def get_leave_service(session: AsyncSession = Depends(get_db_session)) -> LeaveS
         repo=repo,
         employee_port=DefaultEmployeeDirectoryAdapter(session),
         attendance_port=AttendanceUpdateAdapter(session),
+        payroll_port=PayrollLeaveAdapter(session),
     )
 
 
@@ -209,6 +211,9 @@ async def decide_application(
     except LeaveDomainError as exc:
         await service.repo.session.rollback()
         _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
 
 
 @router.post("/applications/{application_id}/cancel", response_model=LeaveApplicationOut)
