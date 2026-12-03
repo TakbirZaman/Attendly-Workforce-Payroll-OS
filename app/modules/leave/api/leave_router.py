@@ -233,3 +233,6 @@ async def cancel_application(
     except LeaveDomainError as exc:
         await service.repo.session.rollback()
         _handle_domain_error(exc)
+    except ValueError as exc:
+        await service.repo.session.rollback()
+        raise HTTPException(status_code=409, detail=str(exc))
