@@ -352,6 +352,42 @@ class LeaveService:
         )
         return application
 
+    async def escalate_application(
+        self, company_id: uuid.UUID, application: LeaveApplication
+    ) -> bool:
+        """Move a pending application to its already-snapshotted next approver."""
+        if application.company_id != company_id or application.status != LeaveApplicationStatus.PENDING:
+            return False
+
+        current_step = next(
+            (step for step in application.approval_steps
+             if step.level == application.current_approval_level
+             and step.status == LeaveApplicationStatus.PENDING),
+            None,
+        )
+        if current_step is None:
+            return False
+
+        next_step = next(
+            (step for step in application.approval_steps
+             if step.level == application.current_approval_level + 1),
+            None,
+        )
+        # Do not silently skip a final approver or fabricate an approval chain.
+        if next_step is None:
+            return False
+
+        current_step.status = LeaveApplicationStatus.ESCALATED
+        current_step.acted_at = datetime.utcnow()
+        application.current_approval_level += 1
+        await self.repo.session.flush()
+        await self.notification_port.notify(
+            next_step.approver_id,
+            "leave_approval_escalated",
+            {"application_id": str(application.id), "employee_id": str(application.employee_id)},
+        )
+        return True
+
     async def cancel_application(
         self, company_id: uuid.UUID, application_id: uuid.UUID, employee_id: uuid.UUID
     ) -> LeaveApplication:
