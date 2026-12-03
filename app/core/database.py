@@ -1,5 +1,8 @@
 """Async SQLAlchemy database configuration. Credentials must come from the environment."""
 import os
+from dotenv import load_dotenv
+
+load_dotenv()
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
