@@ -86,6 +86,8 @@ class AttendanceService:
             )
             self.session.add(record)
         record.check_in_at = now
+        if record.status == 'on_leave_half_day':
+            record.status = 'present_half_day_leave'
         record.late_minutes = late_minutes
         await self.session.flush()
         return record
