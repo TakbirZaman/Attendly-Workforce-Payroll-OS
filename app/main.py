@@ -15,11 +15,13 @@ import app.modules.attendance.models.attendance  # noqa: F401
 import app.modules.employee.models.employee  # noqa: F401
 import app.modules.leave.models.leave  # noqa: F401
 import app.modules.payroll.models.payroll  # noqa: F401
+import app.modules.notifications.models.notification  # noqa: F401
 
 from app.modules.auth.api.auth_router import router as auth_router
 from app.modules.attendance.api.attendance_router import router as attendance_router
 from app.modules.leave.api.leave_router import router as leave_router
 from app.modules.payroll.api.payroll_router import router as payroll_router
+from app.modules.notifications.api.notification_router import router as notifications_router
 from app.modules.leave.exceptions import LeaveDomainError
 
 allowed_origins = [
@@ -71,6 +73,7 @@ app.include_router(auth_router)
 app.include_router(attendance_router)
 app.include_router(leave_router)
 app.include_router(payroll_router)
+app.include_router(notifications_router)
 
 
 @app.get("/health")
