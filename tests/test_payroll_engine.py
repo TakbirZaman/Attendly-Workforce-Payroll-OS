@@ -56,7 +56,8 @@ def test_monthly_payroll_calculates_gross_pf_and_net():
     assert result.allowances_total == Decimal("10000.00")
     assert result.gross_salary == Decimal("50000.00")
     assert result.pf_employee_amount == Decimal("3200.00")
-    assert result.net_pay == Decimal("46800.00")
+    assert result.tax_amount == Decimal("881.67")
+    assert result.net_pay == Decimal("45918.33")
 
 
 def test_late_deduction_rounds_partial_units_up():
