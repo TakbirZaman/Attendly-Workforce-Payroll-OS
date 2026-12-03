@@ -387,6 +387,11 @@ class PayrollService:
 
 
 class PayrollLeaveAdapter:
+    async def invalidate_leave_change(self, company_id, employee_id, start_date, end_date):
+        await invalidate_calculated_runs(
+            self.session, company_id, employee_id, start_date, end_date
+        )
+
     """Persists approved unpaid leave as a payroll input in the same DB transaction."""
     def __init__(self, session: AsyncSession):
         self.session = session
