@@ -193,24 +193,18 @@ _STRATEGIES: dict[SalaryType, SalaryStrategy] = {
 # ---------------------------------------------------------------------------
 
 def calculate_tax(taxable_annual_income: Decimal, slabs: list[TaxSlab]) -> Decimal:
-    """Progressive slab-based tax, annualized then converted back to the
-    per-period share by the caller. Only the portion of income within each
-    slab is taxed at that slab's rate (standard progressive calculation —
-    never apply the top marginal rate to the whole income)."""
-    slabs_sorted = sorted(slabs, key=lambda s: s.min_income)
-    remaining = taxable_annual_income
+    """Apply progressive marginal rates to the income band they describe."""
+    if taxable_annual_income <= 0:
+        return Decimal("0")
     tax = Decimal("0")
-    for slab in slabs_sorted:
-        if remaining <= 0:
-            break
+    for slab in sorted(slabs, key=lambda item: item.min_income):
+        if slab.rate_pct < 0 or slab.rate_pct > 100:
+            raise ValueError("Tax slab rates must be between 0 and 100 percent.")
+        if slab.max_income is not None and slab.max_income <= slab.min_income:
+            raise ValueError("Tax slab upper bound must exceed its lower bound.")
         upper = slab.max_income if slab.max_income is not None else taxable_annual_income
-        band_width = max(Decimal("0"), min(remaining, upper - slab.min_income))
-        if taxable_annual_income <= slab.min_income:
-            continue
-        taxable_in_band = min(remaining, upper - slab.min_income) if upper else remaining
-        if taxable_in_band > 0:
-            tax += taxable_in_band * (slab.rate_pct / Decimal("100"))
-            remaining -= taxable_in_band
+        taxable_in_band = max(Decimal("0"), min(taxable_annual_income, upper) - slab.min_income)
+        tax += taxable_in_band * (slab.rate_pct / Decimal("100"))
     return money(tax)
 
 
@@ -252,6 +246,7 @@ class PayrollCalculationInput:
     tax_slabs: list[TaxSlab]
     late_deduction_policy: LateDeductionPolicy
     other_deductions: Decimal = Decimal("0")
+    periods_per_year: int = 12
 
 
 class PayrollEngine:
@@ -260,6 +255,26 @@ class PayrollEngine:
     is what makes payroll runs replayable and unit-testable."""
 
     def calculate(self, inp: PayrollCalculationInput) -> PayrollComponents:
+        if inp.attendance.total_working_days <= 0:
+            raise ValueError("total_working_days must be greater than zero.")
+        if inp.periods_per_year <= 0 or inp.periods_per_year > 366:
+            raise ValueError("periods_per_year must be between 1 and 366.")
+        monetary_inputs = [
+            inp.salary_structure.basic_salary,
+            *inp.salary_structure.allowances.values(),
+            inp.overtime.amount,
+            inp.bonus.ad_hoc_amount,
+            inp.bonus.festival_bonus_amount,
+            inp.loan.due_installment_amount,
+            inp.other_deductions,
+        ]
+        if any(value < 0 for value in monetary_inputs):
+            raise ValueError("Salary components and deductions cannot be negative.")
+        if not Decimal("0") <= inp.salary_structure.pf_employee_pct <= Decimal("100"):
+            raise ValueError("Employee provident-fund percentage must be between 0 and 100.")
+        if not Decimal("0") <= inp.salary_structure.pf_employer_pct <= Decimal("100"):
+            raise ValueError("Employer provident-fund percentage must be between 0 and 100.")
+
         strategy = _STRATEGIES[inp.salary_structure.salary_type]
 
         paid_days = strategy.compute_paid_days(inp.attendance, inp.leave)
@@ -296,9 +311,9 @@ class PayrollEngine:
             else Decimal("0")
         )
         periodic_taxable = gross - pf_employee
-        annualized_taxable = periodic_taxable * Decimal("12")
+        annualized_taxable = periodic_taxable * Decimal(inp.periods_per_year)
         annual_tax = calculate_tax(annualized_taxable, inp.tax_slabs)
-        tax_amount = money(annual_tax / Decimal("12"))
+        tax_amount = money(annual_tax / Decimal(inp.periods_per_year))
 
         late_deduction = calculate_late_deduction(
             inp.attendance.late_minutes_total, per_day_rate, inp.late_deduction_policy
@@ -314,11 +329,13 @@ class PayrollEngine:
             + inp.other_deductions
         )
 
-        net_pay = money(gross - total_deductions)
+        net_pay = max(Decimal('0'), money(gross - total_deductions))
+        unrecovered_deductions = max(Decimal('0'), money(total_deductions - gross))
 
         breakdown = {
             "paid_days": str(paid_days),
             "working_days": working_days,
+            "unrecovered_deductions": str(unrecovered_deductions),
             "per_day_rate": str(per_day_rate.quantize(TWOPLACES)),
             "components": {
                 "basic": str(basic),
